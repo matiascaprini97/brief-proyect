@@ -62,6 +62,15 @@ function getTodayDateInputValue(): string {
     return `${year}-${month}-${day}`
 }
 
+function toDateInputValue(dateString: string): string {
+    const parsed = new Date(dateString)
+    if (Number.isNaN(parsed.getTime())) return getTodayDateInputValue()
+    const year = parsed.getUTCFullYear()
+    const month = String(parsed.getUTCMonth() + 1).padStart(2, "0")
+    const day = String(parsed.getUTCDate()).padStart(2, "0")
+    return `${year}-${month}-${day}`
+}
+
 export default function AdminVentasPage() {
     const [profilePicture, setProfilePicture] = useState<string | null>(null)
     const [sales, setSales] = useState<Sale[]>([])
@@ -73,6 +82,7 @@ export default function AdminVentasPage() {
     const [sortBy, setSortBy] = useState<"newest" | "oldest" | "client">("newest")
     const [dateRange, setDateRange] = useState<"all" | "today" | "7days" | "30days">("all")
 
+    // Modal Nueva Venta
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [submitting, setSubmitting] = useState(false)
     const [email, setEmail] = useState("")
@@ -91,6 +101,14 @@ export default function AdminVentasPage() {
         username: string
         password: string
     } | null>(null)
+
+    // Modal Editar Venta / Orden (silencioso, sin envíos de mail)
+    const [editingGroup, setEditingGroup] = useState<GroupedSale | null>(null)
+    const [editStartDate, setEditStartDate] = useState<string>("")
+    const [editSyncSpares, setEditSyncSpares] = useState<boolean>(true)
+    const [editInvoiceFile, setEditInvoiceFile] = useState<File | null>(null)
+    const [editWarrantyFile, setEditWarrantyFile] = useState<File | null>(null)
+    const [savingEdit, setSavingEdit] = useState<boolean>(false)
 
     const [expandedGroupId, setExpandedGroupId] = useState<string | null>(null)
 
@@ -208,6 +226,68 @@ export default function AdminVentasPage() {
             alert(`Error: ${error.message}`)
         } finally {
             setSubmitting(false)
+        }
+    }
+
+    const openEditModal = (group: GroupedSale) => {
+        setEditingGroup(group)
+        setEditStartDate(toDateInputValue(group.createdAt))
+        setEditSyncSpares(true)
+        setEditInvoiceFile(null)
+        setEditWarrantyFile(null)
+    }
+
+    const closeEditModal = () => {
+        setEditingGroup(null)
+        setEditStartDate("")
+        setEditSyncSpares(true)
+        setEditInvoiceFile(null)
+        setEditWarrantyFile(null)
+        setSavingEdit(false)
+    }
+
+    const handleSaveEditSale = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!editingGroup) return
+
+        setSavingEdit(true)
+
+        try {
+            const results = await Promise.all(
+                editingGroup.sales.map(async (saleUnit) => {
+                    const formData = new FormData()
+                    if (editStartDate) {
+                        formData.append("createdAt", editStartDate)
+                        formData.append("syncSpareDates", String(editSyncSpares))
+                    }
+                    if (editInvoiceFile) {
+                        formData.append("invoice", editInvoiceFile)
+                    }
+                    if (editWarrantyFile) {
+                        formData.append("warranty", editWarrantyFile)
+                    }
+
+                    const res = await fetch(`/api/sales/${saleUnit.id}`, {
+                        method: "PUT",
+                        body: formData,
+                    })
+
+                    if (!res.ok) {
+                        const errData = await res.json().catch(() => ({}))
+                        throw new Error(errData.error || "No se pudo actualizar la venta")
+                    }
+
+                    return res.json()
+                })
+            )
+
+            if (results.length > 0) {
+                closeEditModal()
+                await fetchSales()
+            }
+        } catch (error: any) {
+            alert(`Error al actualizar: ${error.message}`)
+            setSavingEdit(false)
         }
     }
 
@@ -507,6 +587,15 @@ export default function AdminVentasPage() {
                                                 )}
 
                                                 <button
+                                                    onClick={() => openEditModal(group)}
+                                                    className="h-9 px-3.5 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-white/5 border border-white/10 hover:border-lime-400/50 hover:text-lime-400 text-zinc-200 transition-all inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                                                    title="Editar fecha o adjuntar/reemplazar PDFs"
+                                                >
+                                                    <span>✎</span>
+                                                    <span>Editar</span>
+                                                </button>
+
+                                                <button
                                                     onClick={() => setExpandedGroupId(isExpanded ? null : group.groupId)}
                                                     className={`h-9 px-3.5 rounded-xl text-xs font-extrabold uppercase tracking-wider transition-all border inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap ${isExpanded
                                                         ? "bg-lime-400 text-black border-lime-400 shadow-[0_0_15px_rgba(163,230,53,0.3)]"
@@ -600,6 +689,140 @@ export default function AdminVentasPage() {
                     )}
                 </div>
             </main>
+
+            {/* MODAL EDITAR VENTA (SIN ENVIAR CORREOS) */}
+            {editingGroup && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
+                    <div className="bg-zinc-950/90 border border-white/15 rounded-3xl max-w-lg w-full p-6 md:p-8 shadow-[0_0_60px_rgba(163,230,53,0.12)] backdrop-blur-2xl space-y-6 max-h-[90vh] overflow-y-auto">
+                        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                            <div>
+                                <h2 className="text-lg font-black uppercase tracking-wider text-white flex items-center gap-2">
+                                    <span className="text-lime-400">✎</span> Editar Venta
+                                </h2>
+                                <p className="text-xs text-zinc-400 mt-0.5">
+                                    Actualización interna: no se enviará ningún correo al cliente.
+                                </p>
+                            </div>
+                            <button
+                                onClick={closeEditModal}
+                                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 text-xs space-y-1">
+                            <div className="font-bold text-white">
+                                {editingGroup.user?.firstName || "Cliente"} {editingGroup.user?.lastName || ""}
+                            </div>
+                            <div className="text-zinc-400 font-mono">{editingGroup.user?.email}</div>
+                            <div className="text-lime-400 font-semibold pt-0.5">
+                                {editingGroup.productSummary.map((item) => `${item.count}x ${item.name}`).join(" • ")}
+                            </div>
+                        </div>
+
+                        <form onSubmit={handleSaveEditSale} className="space-y-4">
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+                                    Fecha de Inicio de Garantía / Vida Útil
+                                </label>
+                                <input
+                                    type="date"
+                                    required
+                                    value={editStartDate}
+                                    onChange={(e) => setEditStartDate(e.target.value)}
+                                    className="w-full text-sm border border-white/10 bg-zinc-900 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-lime-400 focus:ring-1 focus:ring-lime-400 font-medium [color-scheme:dark] transition-all"
+                                />
+                            </div>
+
+                            <label className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 p-3 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={editSyncSpares}
+                                    onChange={(e) => setEditSyncSpares(e.target.checked)}
+                                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-800 accent-lime-400"
+                                />
+                                <span className="text-xs text-zinc-300">
+                                    Actualizar también la fecha de inicio de los repuestos en seguimiento
+                                </span>
+                            </label>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+                                            Factura PDF
+                                        </label>
+                                        {editingGroup.invoiceUrl && (
+                                            <a
+                                                href={editingGroup.invoiceUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="text-[10px] font-bold text-lime-400 hover:underline"
+                                            >
+                                                Ver actual
+                                            </a>
+                                        )}
+                                    </div>
+                                    <input
+                                        type="file"
+                                        accept="application/pdf"
+                                        onChange={(e) => setEditInvoiceFile(e.target.files?.[0] || null)}
+                                        className="w-full text-xs text-zinc-400 border border-white/10 bg-white/5 rounded-xl p-2.5 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-lime-400 file:text-black hover:file:bg-lime-300 cursor-pointer font-medium transition-all"
+                                    />
+                                    <p className="text-[10px] text-zinc-500">
+                                        {editingGroup.invoiceUrl ? "Subí un PDF para reemplazar el actual." : "Adjuntá el PDF faltante."}
+                                    </p>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label className="text-[11px] font-bold uppercase tracking-widest text-zinc-400">
+                                            Garantía PDF
+                                        </label>
+                                        {editingGroup.warrantyUrl && (
+                                            <a
+                                                href={editingGroup.warrantyUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="text-[10px] font-bold text-lime-400 hover:underline"
+                                            >
+                                                Ver actual
+                                            </a>
+                                        )}
+                                    </div>
+                                    <input
+                                        type="file"
+                                        accept="application/pdf"
+                                        onChange={(e) => setEditWarrantyFile(e.target.files?.[0] || null)}
+                                        className="w-full text-xs text-zinc-400 border border-white/10 bg-white/5 rounded-xl p-2.5 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-lime-400 file:text-black hover:file:bg-lime-300 cursor-pointer font-medium transition-all"
+                                    />
+                                    <p className="text-[10px] text-zinc-500">
+                                        {editingGroup.warrantyUrl ? "Subí un PDF para reemplazar el actual." : "Adjuntá el PDF faltante."}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="pt-4 flex gap-3">
+                                <button
+                                    type="button"
+                                    onClick={closeEditModal}
+                                    className="w-1/3 bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 text-xs font-bold uppercase tracking-wider py-3.5 rounded-xl transition-all"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingEdit}
+                                    className="w-2/3 bg-lime-400 hover:bg-lime-300 text-black text-xs font-black uppercase tracking-widest py-3.5 rounded-xl transition-all shadow-[0_0_20px_rgba(163,230,53,0.3)] disabled:opacity-50 active:scale-95"
+                                >
+                                    {savingEdit ? "Guardando..." : "Guardar Cambios"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL NUEVA VENTA */}
             {isModalOpen && (

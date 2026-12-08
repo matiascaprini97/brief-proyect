@@ -2,7 +2,7 @@ import { Resend } from "resend"
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
-const FROM_EMAIL = "contact@phiit-equipments.com"
+const FROM_EMAIL = "contacto@phiit-equipments.com"
 
 // 1. Mail de Bienvenida y Creación de Usuario (con credenciales)
 export async function sendWelcomeEmail(to: string, username: string, tempPass: string) {
@@ -10,7 +10,7 @@ export async function sendWelcomeEmail(to: string, username: string, tempPass: s
     const { data, error } = await resend.emails.send({
       from: `PHIIT <${FROM_EMAIL}>`,
       to,
-      subject: "¡Bienvenido a PHIIT!",
+      subject: "¡Bienvenido a la Familia PHIIT!",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; line-height: 1.6;">
           <h2 style="color: #111; margin-bottom: 20px;">¡Bienvenido a PHIIT! 👋</h2>
@@ -24,6 +24,8 @@ export async function sendWelcomeEmail(to: string, username: string, tempPass: s
             <p style="margin: 0 0 4px 0;"><strong>Usuario:</strong> ${username}</p>
             <p style="margin: 0;"><strong>Contraseña temporal:</strong> ${tempPass}</p>
           </div>
+
+          <p>Podés acceder a la plataforma escaneando el código QR de tu equipo o a través de www.phiit.store</p>
 
           <p><strong>Gracias por elegir PHIIT.</strong></p>
 

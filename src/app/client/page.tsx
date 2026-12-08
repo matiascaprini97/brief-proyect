@@ -527,8 +527,8 @@ export default function ClientPage() {
                     </div>
                     <div className="space-y-0.5 sm:text-right">
                         <p className="font-black text-white uppercase tracking-widest text-[11px]">Soporte Técnico</p>
-                        <a href="mailto:contact@phiit-equipments.com" className="hover:text-white transition-colors underline underline-offset-4 text-[11px]">
-                            contact@phiit-equipments.com
+                        <a href="mailto:contacto@phiit-equipments.com" className="hover:text-white transition-colors underline underline-offset-4 text-[11px]">
+                            contacto@phiit-equipments.com
                         </a>
                     </div>
                 </div>
